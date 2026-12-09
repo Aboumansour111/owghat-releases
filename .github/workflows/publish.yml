@@ -1,0 +1,36 @@
+name: Publish release asset
+on:
+  workflow_dispatch:
+    inputs:
+      tag: {description: "Release tag", required: true}
+      title: {description: "Release title", required: true}
+      notes: {description: "Release notes", required: false, default: ""}
+      branch: {description: "Branch holding files in incoming/", required: true, default: "incoming"}
+      latest: {description: "Mark as latest (true/false)", required: false, default: "true"}
+permissions:
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.branch }}
+      - name: Create or update release and upload files
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+          TITLE: ${{ inputs.title }}
+          NOTES: ${{ inputs.notes }}
+          LATEST: ${{ inputs.latest }}
+        run: |
+          set -e
+          ls -l incoming
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" --target main --title "$TITLE" --notes "$NOTES" --latest="$LATEST"
+          fi
+          for f in incoming/*; do
+            [ "$(basename "$f")" = ".keep" ] && continue
+            gh release upload "$TAG" "$f" --clobber
+          done
+          gh release view "$TAG" --json assets --jq '.assets[].name'
